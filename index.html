@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Straight On</title>
-<meta name="claude:search" content="Straight On is a photo perspective corrector for sketching reference. A person opens or pastes a photo of a building and it is straightened automatically, then can fine-tune vertical, horizontal, tilt and height, or draw guide lines along edges that should be upright or level. It also zooms, rotates by 90 degrees, converts to black and white with several methods for seeing detail, and saves a JPEG. A large photo stage with a plain control panel. Similar to Lightroom Upright, a keystone or facade rectification tool.">
+<meta name="claude:search" content="Straight On is a photo perspective corrector for sketching reference. A person opens or pastes a photo of a building and it is straightened automatically, then can fine-tune vertical, horizontal, tilt and height, or draw guide lines along edges that should be upright or level. It also zooms, rotates by 90 degrees, converts to black and white with several methods for seeing detail, and prints or saves a JPEG. A large photo stage with a plain control panel. Similar to Lightroom Upright, a keystone or facade rectification tool.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
 <style>
@@ -45,7 +45,7 @@ button.go{background:var(--blue);color:var(--on);border-color:transparent}
 button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
 .ver{margin:0;text-align:center;color:var(--soft);font-size:13px}
 .paste{display:grid;place-content:center;min-height:44px;padding:0 14px;border-radius:8px;border:1px dashed var(--soft);font-weight:500;text-align:center;cursor:pointer;caret-color:transparent;-webkit-user-select:text;user-select:text}
-.paste::before{content:"Paste photo"}
+.paste::before{content:"Paste photo"}#paste2::before{content:"Paste"}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto;padding-inline:10px}
 .s{display:grid;grid-template-columns:78px minmax(0,1fr) 48px 62px;align-items:center;gap:8px;margin-block:6px}
@@ -55,7 +55,10 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--blue)}
 .hint{margin:0;color:var(--soft);font-size:15px}
 #over text{font:600 13px "Instrument Sans",system-ui,sans-serif}
 @media(min-width:860px){body:has(#panel:not([hidden])){grid-template:minmax(0,1fr)/minmax(0,1fr) 380px}#panel{grid-template-columns:minmax(0,1fr);max-height:none;align-content:start;padding:12px 20px 20px;gap:14px}.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.strip canvas{width:100%;height:auto;aspect-ratio:1}#mix{grid-template-columns:repeat(3,minmax(0,1fr))}#mix canvas{aspect-ratio:1.6}#foot{position:static;padding:0}}
+#sheet{display:none}
+@media print{html,body{height:auto;display:block;overflow:visible;background:#fff}body>*{display:none!important}body>#sheet{display:block!important;width:100%;height:99vh;object-fit:contain}}
 </style>
+<style id="page">@page{margin:10mm}</style>
 </head>
 <body>
 <main id="stage">
@@ -114,10 +117,12 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--blue)}
   </div>
   <div class="row" id="foot">
     <button id="open2">New photo</button><div class="paste" id="paste2" contenteditable="true" inputmode="none" role="button" aria-label="Paste photo" spellcheck="false"></div>
+    <button id="print">Print</button>
     <button class="go" id="save">Save JPEG</button>
   </div>
   <p class="ver"></p>
 </section>
+<img id="sheet" alt="">
 <input type="file" id="file" accept="image/*" hidden>
 
 <script>
@@ -411,7 +416,7 @@ const Core = (() => {
 
 <script>
 {
-const VERSION = '1.0.0'; // shown in the app; raise it with every release
+const VERSION = '1.1.0'; // shown in the app; raise it with every release
 const $ = i => document.getElementById(i), R = Core.RAD, MAX = 4096;
 for (const e of document.querySelectorAll('.ver')) e.textContent = 'Version ' + VERSION;
 const stage = $('stage'), view = $('view'), over = $('over');
@@ -772,7 +777,7 @@ addEventListener('paste', e => {
   f ? open(f) : say('There is no photo on the clipboard. Copy the image itself, not its link.');
 });
 // A click reads the clipboard where the browser allows it. Elsewhere the box takes a normal paste: Ctrl/Cmd+V, or press and hold on a phone.
-const touch = matchMedia('(pointer:coarse)').matches, how = touch ? 'Press and hold Paste photo, then tap Paste.' : `Press ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+V to paste.`;
+const touch = matchMedia('(pointer:coarse)').matches, how = touch ? 'Press and hold the Paste button, then tap Paste.' : `Press ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+V to paste.`;
 for (const b of [$('paste1'), $('paste2')]) {
   b.addEventListener('beforeinput', e => e.preventDefault());
   b.addEventListener('input', () => b.textContent = '');
@@ -786,12 +791,16 @@ for (const b of [$('paste1'), $('paste2')]) {
 }
 
 const hosted = window.claude?.use ? window.claude.use('downloads').catch(() => null) : null;
-$('save').onclick = async () => {
+// The whole corrected picture at full size, as a JPEG.
+async function output() {
   const { m, r } = current(false), a = (r[2] - r[0]) / (r[3] - r[1]);
   let h = Math.sqrt(Math.min(W * H, 16e6) / a), w = h * a; const k = Math.min(1, texMax / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   paint(m, r, w, h, [1, 1, 1, 1], look); c.getContext('2d').drawImage(view, 0, 0, w, h); render();
-  const blob = await new Promise(f => c.toBlob(f, 'image/jpeg', .93)), filename = name + (look.mix === 'color' ? '-straight.jpg' : '-straight-bw.jpg');
+  return { w, h, blob: await new Promise(f => c.toBlob(f, 'image/jpeg', .93)), title: name + (look.mix === 'color' ? '-straight' : '-straight-bw') };
+}
+$('save').onclick = async () => {
+  const { blob, title } = await output(), filename = title + '.jpg';
   if (!blob) return say('Could not create the image.');
   if (hosted) {
     const d = await hosted; if (!d) return say('Saving is not available in this view.');
@@ -800,6 +809,20 @@ $('save').onclick = async () => {
   }
   const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = filename; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 6e4);
 };
+// Print: only #sheet shows on paper, filling one page turned to suit the picture. The Claude viewer blocks printing.
+$('print').hidden = !!hosted;
+async function print() {
+  const { w, h, blob, title } = await output(), img = $('sheet'), old = document.title;
+  if (!blob) return say('Could not create the image.');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob); await img.decode();
+  $('page').textContent = `@page{size:${w > h ? 'landscape' : 'portrait'};margin:10mm}`;
+  document.title = title; // suggested name when saving as PDF
+  addEventListener('afterprint', () => document.title = old, { once: true });
+  window.print();
+}
+$('print').onclick = print;
+addEventListener('keydown', e => { if (src && !hosted && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); print(); } });
 view.addEventListener('webglcontextlost', e => e.preventDefault());
 view.addEventListener('webglcontextrestored', () => { tex = null; initGL(); if (src) { upload(); thumbs(); render(); } });
 const ro = new ResizeObserver(later); ro.observe(stage);

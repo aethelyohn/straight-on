@@ -4,7 +4,9 @@ Straightens photos of buildings so you can sketch from a front-on view.
 
 It is a single HTML file with no build step, libraries or server. Photos stay on your device.
 
-## Run it
+**[Open the app](https://aethelyohn.github.io/straight-on/)**
+
+## Run it yourself
 
 Open `index.html` in a browser that supports WebGL 2 (any recent Chrome, Edge, Firefox or Safari).
 
@@ -18,7 +20,7 @@ Open `index.html` in a browser that supports WebGL 2 (any recent Chrome, Edge, F
 3. **See the details** in the **Black & white** tab. Pick one from each row:
    - **Conversion:** Natural, Red, Green, Blue, or Separate, which keeps different colours apart as greys.
    - **Emphasis:** Photo, Details (carving and joints), Tones (2 to 6 flat values) or Lines (edges only).
-4. **Save JPEG** saves the whole picture as shown, without the grid.
+4. **Save JPEG** saves the whole picture as shown, without the grid. **Print** opens the print dialog with the same picture, fitted to one page.
 
 | View | How |
 | --- | --- |
