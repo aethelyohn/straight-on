@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Straight On</title>
+<meta name="claude:search" content="Straight On is a photo perspective corrector for sketching reference. A person opens or pastes a photo of a building and it is straightened automatically, then can fine-tune vertical, horizontal, tilt and height, or draw guide lines along edges that should be upright or level. It also zooms, rotates by 90 degrees, converts to black and white with several methods for seeing detail, and saves a JPEG. A large photo stage with a plain control panel. Similar to Lightroom Upright, a keystone or facade rectification tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--stage:light-dark(#d9dadd,#141517);--panel:light-dark(#fff,#212327);--ink:light-dark(#17181b,#f1f1f2);--soft:light-dark(#5b5e66,#a9acb4);--line:light-dark(#d5d7db,#3a3d43);--blue:light-dark(#1558c0,#7db0ff);--on:light-dark(#fff,#0c1a30);--v:#1f7bff;--h:#ff4a2b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--panel);color:var(--ink);font:16px/1.45 "Instrument Sans",system-ui,sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);overflow:hidden}
+#stage{position:relative;background:var(--stage);overflow:hidden}
+#view{position:absolute;display:block}
+#over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#stage.on{touch-action:none;user-select:none;-webkit-user-select:none}
+#stage.zoomed{cursor:grab}#stage.pan{cursor:grabbing}
+.draw #stage:not(.pan){cursor:crosshair}
+#bar{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--panel);box-shadow:0 1px 6px #0004;cursor:default}
+#bar button{border:0;padding:0 11px;white-space:nowrap}
+#bar #zfit{min-width:62px;font-variant-numeric:tabular-nums}
+#tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}
+#tabs button{border:0;border-radius:6px 6px 0 0;border-bottom:3px solid transparent;color:var(--soft)}
+#tabs button[aria-selected=true]{color:var(--ink);border-color:var(--blue)}
+h2{font-size:15px;font-weight:500;margin:0 0 6px;color:var(--soft)}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:3px;margin:0 -3px 8px}
+.strip button{flex:0 0 68px;display:grid;gap:4px;justify-items:center;padding:4px;font-size:13px;line-height:1.2;min-height:0;align-content:start}
+.strip canvas{width:58px;height:46px;object-fit:cover;border-radius:4px;background:var(--stage)}
+#bw .s{grid-template-columns:78px minmax(0,1fr) 48px}
+#foot{position:sticky;bottom:calc(-1*max(12px,env(safe-area-inset-bottom)));background:var(--panel);padding-block:4px 12px;z-index:1}
+#grid{position:absolute;pointer-events:none;background-image:linear-gradient(to right,#fffb 1px,transparent 1px),linear-gradient(#fffb 1px,transparent 1px),linear-gradient(to right,#0007 2px,transparent 2px),linear-gradient(#0007 2px,transparent 2px);border:1px solid #fffb}
+#loupe{position:absolute;width:132px;height:132px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 12px #0006;pointer-events:none}
+#msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;background:#17181be8;color:#fff;padding:8px 14px;border-radius:8px;font-size:15px;pointer-events:none}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:16px;text-align:center}
+#empty svg{width:min(300px,70vw);max-height:38vh}
+h1{margin:0;font-size:clamp(32px,5vw,46px);line-height:1.05;font-weight:600;letter-spacing:-.02em}
+#empty p{margin:0;max-width:40ch;color:var(--soft)}
+#panel{padding:4px 16px max(12px,env(safe-area-inset-bottom));display:grid;gap:8px;overflow-y:auto;max-height:52vh}
+button{font:inherit;font-weight:500;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:none;color:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--blue);color:var(--on);border-color:transparent}
+button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.ver{margin:0;text-align:center;color:var(--soft);font-size:13px}
+.paste{display:grid;place-content:center;min-height:44px;padding:0 14px;border-radius:8px;border:1px dashed var(--soft);font-weight:500;text-align:center;cursor:pointer;caret-color:transparent;-webkit-user-select:text;user-select:text}
+.paste::before{content:"Paste photo"}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto;padding-inline:10px}
+.s{display:grid;grid-template-columns:78px minmax(0,1fr) 48px 62px;align-items:center;gap:8px;margin-block:6px}
+.s output{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft);font-size:15px}
+.s button{padding:0 8px;font-size:15px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--blue)}
+.hint{margin:0;color:var(--soft);font-size:15px}
+#over text{font:600 13px "Instrument Sans",system-ui,sans-serif}
+@media(min-width:860px){body:has(#panel:not([hidden])){grid-template:minmax(0,1fr)/minmax(0,1fr) 380px}#panel{grid-template-columns:minmax(0,1fr);max-height:none;align-content:start;padding:12px 20px 20px;gap:14px}.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.strip canvas{width:100%;height:auto;aspect-ratio:1}#mix{grid-template-columns:repeat(3,minmax(0,1fr))}#mix canvas{aspect-ratio:1.6}#foot{position:static;padding:0}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" hidden></canvas>
+  <div id="grid" hidden></div>
+  <svg id="over"></svg>
+  <canvas id="loupe" width="264" height="264" hidden></canvas>
+  <div id="empty">
+    <svg viewBox="0 0 300 210" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 200 40 40 74 18l34 22 28 160ZM50 200l7-88q17-24 34 0l7 88M41 62h66M31 100h20M97 100h20M74 97v103"/>
+      <path d="M182 200V40l49-24 49 24v160ZM206 200v-88q25-32 50 0v88M182 62h98M182 100h24M256 100h24M231 94v106" fill="none"/>
+      <path d="M182 200V6M280 200V6" stroke="#1f7bff" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <path d="M166 200h130M166 62h130" stroke="#ff4a2b" stroke-width="1.5" stroke-dasharray="5 5"/>
+    </svg>
+    <h1>Straight On</h1>
+    <p>Open a photo of a building and get a front-on view to sketch from. You can also drop one here.</p>
+    <div class="row"><button class="go" id="open1">Choose a photo</button><div class="paste" id="paste1" contenteditable="true" inputmode="none" role="button" aria-label="Paste photo" spellcheck="false"></div></div>
+    <p class="hint">Your photo stays on this device.</p>
+    <p class="ver"></p>
+  </div>
+  <div id="bar" role="toolbar" aria-label="View" hidden>
+    <button id="turn" title="Rotate 90° clockwise">Rotate 90°</button>
+    <button id="cmp">Compare</button>
+    <button id="zout" aria-label="Zoom out">−</button><button id="zfit" title="Fit to screen" aria-label="Fit to screen">Fit</button><button id="zin" aria-label="Zoom in">+</button>
+  </div>
+  <div id="msg" role="status" hidden></div>
+</main>
+<section id="panel" aria-label="Corrections" hidden>
+  <div id="tabs" role="tablist">
+    <button role="tab" id="t-fix" aria-controls="fix">Perspective</button><button role="tab" id="t-bw" aria-controls="bw">Black &amp; white</button>
+  </div>
+  <div id="fix" role="tabpanel" aria-labelledby="t-fix">
+  <div class="row">
+    <button class="go" id="auto">Auto</button>
+    <button id="draw" aria-pressed="false">Draw lines</button>
+  </div>
+  <div id="sliders"></div>
+  <div id="lines" hidden>
+    <p class="hint" id="lhint"></p>
+    <div class="row" style="margin-top:8px">
+      <button id="flip">Switch direction</button><button id="del">Delete line</button><button class="go" id="apply">Straighten</button>
+    </div>
+  </div>
+  </div>
+  <div id="bw" role="tabpanel" aria-labelledby="t-bw" hidden>
+    <h2 id="h-mix">Conversion</h2><div class="strip" id="mix" role="group" aria-labelledby="h-mix"></div>
+    <h2 id="h-fx">Emphasis</h2><div class="strip" id="fx" role="group" aria-labelledby="h-fx"></div>
+    <p class="hint" id="bhint"></p>
+    <div id="bws"></div>
+  </div>
+  <div class="row" id="opts">
+    <button id="undo">Undo</button>
+    <button id="reset">Reset</button>
+    <button id="crop" aria-pressed="true">Crop edges</button>
+    <button id="gridb" aria-pressed="false">Grid</button>
+  </div>
+  <div class="row" id="foot">
+    <button id="open2">New photo</button><div class="paste" id="paste2" contenteditable="true" inputmode="none" role="button" aria-label="Paste photo" spellcheck="false"></div>
+    <button class="go" id="save">Save JPEG</button>
+  </div>
+  <p class="ver"></p>
+</section>
+<input type="file" id="file" accept="image/*" hidden>
+
+<script>
+/* ---------- Geometry. Everything here is pure, no DOM. ----------
+   The correction is a virtual camera turn: undo roll (tilt), then pitch (vertical),
+   then yaw (horizontal). Because it is a real rotation about the lens, a facade keeps
+   its true proportions as long as the focal length is about right. */
+const Core = (() => {
+  const RAD = Math.PI / 180;
+
+  // Row-major 3x3 from centred source pixels to the corrected plane, in source-pixel units.
+  function matrix(p) {
+    const cr = Math.cos(p.roll), sr = Math.sin(p.roll), cp = Math.cos(p.pitch), sp = Math.sin(p.pitch),
+          cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), f = p.f, a = p.stretch, k = p.skew;
+    const rx = [cr, -sr, 0], t = [sr, cr, 0];
+    const ry = [cp * t[0], cp * t[1], -sp], rz = [sp * t[0], sp * t[1], cp];
+    const X = rx.map((v, i) => cy * v + sy * rz[i]), Z = rx.map((v, i) => -sy * v + cy * rz[i]);
+    let Y = ry.map((v, i) => v + k * X[i]);
+    if (p.S) { const [s, t, u, v] = p.S, x = X.map((c, i) => s * c + t * Y[i]); Y = X.map((c, i) => u * c + v * Y[i]); X.splice(0, 3, ...x); }
+    Y = Y.map(v => a * v);
+    return [X[0], X[1], X[2] * f, Y[0], Y[1], Y[2] * f, Z[0] / f, Z[1] / f, Z[2]];
+  }
+  // The same correction after the source photo is turned 90 degrees clockwise, so the result just turns with it.
+  // The camera turn is conjugated; stretch and skew, which have no counterpart slider, move into the 2x2 matrix S.
+  function turned(p) {
+    const m = matrix({ ...p, f: 1, stretch: 1, skew: 0, S: null });
+    const q = [m[4], -m[3], -m[5], -m[1], m[0], m[2], -m[7], m[6], m[8]]; // Q m Q^-1 with Q(x,y) = (-y,x)
+    const a = p.stretch, [s, t, u, v] = p.S || [1, 0, 0, 1], k = p.skew;
+    const L = [s + t * k, t, a * (u + v * k), a * v]; // everything after the camera turn
+    let S = [L[3] / a, -L[2] / a, -L[1], L[0]];
+    if (Math.hypot(S[0] - 1, S[1], S[2], S[3] - 1) < 1e-9) S = null;
+    return { roll: Math.atan2(q[3], q[4]), pitch: Math.asin(-q[5]), yaw: Math.atan2(q[2], q[8]), f: p.f, skew: 0, stretch: 1 / a, S };
+  }
+  const apply = (m, x, y) => {
+    const w = m[6] * x + m[7] * y + m[8];
+    return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w, w];
+  };
+  function invert(m) {
+    const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, D = a * A + b * B + c * C;
+    return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map(v => v / D);
+  }
+
+  // Outline of the corrected photo, leaving out anything near or behind the horizon.
+  function outline(m, w, h) {
+    const c = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], W = p => m[6] * p[0] + m[7] * p[1] + m[8] - 0.2, out = [];
+    c.forEach((p, i) => {
+      const q = c[(i + 1) % 4], a = W(p), b = W(q);
+      if (a > 0) out.push(p);
+      if (a > 0 !== b > 0) { const t = a / (a - b); out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+    });
+    return out.map(p => apply(m, p[0], p[1]));
+  }
+  // Rectangle to show: the largest one with no empty corners, or everything.
+  function frame(m, w, h, crop) {
+    const P = outline(m, w, h), xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    if (!crop) return [x0, Math.min(...ys), x1, Math.max(...ys)];
+    const N = 160, top = [], bot = [];
+    for (let i = 0; i <= N; i++) {
+      const x = x0 + (x1 - x0) * i / N; let lo = Infinity, hi = -Infinity;
+      P.forEach((p, j) => {
+        const q = P[(j + 1) % P.length];
+        if ((x - p[0]) * (x - q[0]) > 0) return;
+        const t = Math.abs(q[0] - p[0]) < 1e-9 ? [0, 1] : [(x - p[0]) / (q[0] - p[0])];
+        for (const s of t) { const y = p[1] + s * (q[1] - p[1]); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      });
+      top.push(lo); bot.push(hi);
+    }
+    let best = 0, r = [x0, Math.min(...ys), x1, Math.max(...ys)];
+    for (let i = 0; i < N; i++) for (let j = i + 1; j <= N; j++) {
+      const t = Math.max(top[i], top[j]), b = Math.min(bot[i], bot[j]), A = (b - t) * (j - i);
+      if (b > t && A > best) { best = A; r = [x0 + (x1 - x0) * i / N, t, x0 + (x1 - x0) * j / N, b]; }
+    }
+    return r;
+  }
+
+  // Least squares (Levenberg-Marquardt). lines: {a:[x,y], b:[x,y], v:bool, w}, centred pixels.
+  // free: how far each of roll, pitch, yaw, log focal, skew may wander (0 = fixed).
+  function fit(lines, start, free, steps = 40) {
+    const f0 = start.f, base = [start.roll, start.pitch, start.yaw, 0, 0];
+    const idx = [0, 1, 2, 3, 4].filter(i => free[i] > 0);
+    const make = q => ({ ...start, roll: q[0], pitch: q[1], yaw: q[2], f: f0 * Math.exp(q[3]), skew: q[4], stretch: 1 });
+    const res = q => {
+      const m = matrix(make(q)), r = lines.map(l => {
+        const A = apply(m, ...l.a), B = apply(m, ...l.b);
+        if (A[2] < .05 || B[2] < .05) return 10 * l.w;
+        const dx = B[0] - A[0], dy = B[1] - A[1];
+        return l.w * (l.v ? dx : dy) / Math.hypot(dx, dy);
+      });
+      for (const i of idx) r.push(1e-3 * (q[i] - (i < 3 ? 0 : base[i])) / free[i]);
+      return r;
+    };
+    const sum = r => r.reduce((s, v) => s + v * v, 0);
+    let q = [...base], r = res(q), e = sum(r), lam = 1e-3;
+    for (let s = 0; s < steps && lam < 1e9; s++) {
+      const J = idx.map(i => { const p = [...q]; p[i] += 1e-5; return res(p).map((v, k) => (v - r[k]) / 1e-5); });
+      const n = idx.length, M = J.map((a, i) => [...J.map((b, j) => a.reduce((t, v, k) => t + v * b[k], 0) * (i === j ? 1 + lam : 1)), -a.reduce((t, v, k) => t + v * r[k], 0)]);
+      for (let c = 0; c < n; c++) {
+        let p = c; for (let i = c; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[p][c])) p = i;
+        [M[c], M[p]] = [M[p], M[c]];
+        for (let i = 0; i < n; i++) if (i !== c) { const g = M[i][c] / (M[c][c] || 1e-12); for (let j = c; j <= n; j++) M[i][j] -= g * M[c][j]; }
+      }
+      const t = [...q]; idx.forEach((i, k) => t[i] += M[k][n] / (M[k][k] || 1e-12));
+      t[3] = Math.max(-.6, Math.min(.6, t[3])); t[4] = Math.max(-.3, Math.min(.3, t[4]));
+      const r2 = res(t), e2 = sum(r2);
+      if (e2 < e) { const done = e - e2 < 1e-12; q = t; r = r2; e = e2; lam /= 5; if (done) break; } else lam *= 6;
+    }
+    return make(q);
+  }
+
+  // Straight edges, by growing regions of similar gradient direction (the idea behind LSD).
+  function segments(px, w, h) {
+    const n = w * h, g = new Float32Array(n), t = new Float32Array(n);
+    for (let i = 0; i < n; i++) g[i] = .3 * px[4 * i] + .59 * px[4 * i + 1] + .11 * px[4 * i + 2];
+    for (const d of [1, w]) { // light blur
+      t.set(g); for (let i = d; i < n - d; i++) g[i] = (t[i - d] + 2 * t[i] + t[i + d]) / 4;
+    }
+    const mag = new Float32Array(n), ang = new Float32Array(n), order = [];
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x, gx = g[i + 1] - g[i - 1], gy = g[i + w] - g[i - w], m = Math.hypot(gx, gy);
+      if (m > 7) { mag[i] = m; ang[i] = Math.atan2(gy, gx); order.push(i); }
+    }
+    order.sort((a, b) => mag[b] - mag[a]);
+    const used = new Uint8Array(n), out = [], min = Math.max(w, h) * .022, tol = Math.cos(22.5 * RAD);
+    for (const s of order) {
+      if (used[s]) continue;
+      const reg = [s]; used[s] = 1;
+      let cx = Math.cos(ang[s]), cy = Math.sin(ang[s]), l = 1;
+      for (let k = 0; k < reg.length; k++) for (let dy = -w; dy <= w; dy += w) for (let dx = -1; dx < 2; dx++) {
+        const j = reg[k] + dy + dx;
+        if (used[j] || !mag[j]) continue;
+        const a = Math.cos(ang[j]), b = Math.sin(ang[j]);
+        if ((a * cx + b * cy) / l < tol) continue;
+        used[j] = 1; reg.push(j); cx += a; cy += b; l = Math.hypot(cx, cy);
+      }
+      if (reg.length < min) continue;
+      let W = 0, mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
+      for (const j of reg) { const m = mag[j]; W += m; mx += m * (j % w); my += m * (j / w | 0); }
+      mx /= W; my /= W;
+      for (const j of reg) { const m = mag[j], x = j % w - mx, y = (j / w | 0) - my; xx += m * x * x; yy += m * y * y; xy += m * x * y; }
+      const th = Math.atan2(2 * xy, xx - yy) / 2, ux = Math.cos(th), uy = Math.sin(th);
+      let lo = 0, hi = 0, off = 0;
+      for (const j of reg) { const x = j % w - mx, y = (j / w | 0) - my, u = x * ux + y * uy; lo = Math.min(lo, u); hi = Math.max(hi, u); off += (y * ux - x * uy) ** 2; }
+      const len = hi - lo;
+      if (len < min || Math.sqrt(off / reg.length) > Math.max(1.3, len * .012)) continue; // too short, or not straight
+      out.push({ a: [mx + lo * ux - w / 2, my + lo * uy - h / 2], b: [mx + hi * ux - w / 2, my + hi * uy - h / 2], len });
+    }
+    return out.sort((a, b) => b.len - a.len).slice(0, 700);
+  }
+
+  // Auto: find the camera turn under which the most edge length becomes upright and level.
+  function auto(segs, w, h, f, knownF) {
+    const L = Math.max(w, h), S = segs.map(s => {
+      const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1];
+      return { ...s, mx: (s.a[0] + s.b[0]) / 2, my: (s.a[1] + s.b[1]) / 2, ux: dx / s.len, uy: dy / s.len, deg: Math.atan2(Math.abs(dy), Math.abs(dx)) / RAD, w: Math.min(s.len, L * .35) / L };
+    });
+    const P = (roll, pitch, yaw) => ({ roll, pitch, yaw, f, skew: 0, stretch: 1 });
+    // Angle between a segment and the direction that would become vertical (or horizontal) at its midpoint.
+    const off = (m, s, v) => {
+      const i = v ? [m[0], m[1], m[6], m[7]] : [m[3], m[4], m[6], m[7]], q = apply(m, s.mx, s.my), c = v ? q[0] : q[1];
+      const nx = i[0] - c * i[2], ny = i[1] - c * i[3];
+      return Math.abs(nx * s.ux + ny * s.uy) / Math.hypot(nx, ny);
+    };
+    const score = (m, set, v) => { let t = 0; for (const s of set) { const o = off(m, s, v) / .022; if (o < 3) t += s.w * Math.exp(-o * o); } return t; };
+    const VS = S.filter(s => s.deg > 45), HS = S.filter(s => s.deg <= 50);
+    let best = { s: 0, r: 0, p: 0 };
+    const scan = (r0, r1, dr, p0, p1, dp) => {
+      for (let r = r0; r <= r1; r += dr) for (let p = p0; p <= p1; p += dp) {
+        const s = score(matrix(P(r * RAD, p * RAD, 0)), VS, true) * Math.exp(-((r / 18) ** 2) - (p / 55) ** 2);
+        if (s > best.s) best = { s, r, p };
+      }
+    };
+    scan(-20, 20, 1, -45, 45, 1.5);
+    const vOk = best.s > .25;
+    if (vOk) scan(best.r - 1, best.r + 1, .25, best.p - 1.5, best.p + 1.5, .25); else best = { s: 0, r: 0, p: 0 };
+    let hb = { s: 0, y: 0, r: best.r };
+    const total = HS.reduce((t, s) => t + s.w, 0);
+    for (let r = vOk ? best.r : -12; r <= (vOk ? best.r : 12); r += 1) for (let y = -50; y <= 50; y += .5) {
+      const s = score(matrix(P(r * RAD, best.p * RAD, y * RAD)), HS, false) * Math.exp(-((y / 50) ** 2) - (vOk ? 0 : (r / 12) ** 2));
+      if (s > hb.s) hb = { s, y, r };
+    }
+    const hOk = hb.s > .25 && hb.s > total * .12;
+    let p = P((vOk ? best.r : hOk ? hb.r : 0) * RAD, best.p * RAD, hOk ? hb.y * RAD : 0);
+    if (!vOk && !hOk) return { p, v: false, h: false };
+    for (const c of [.03, .015, .01]) { // refine on agreeing edges, tightening each round
+      const m = matrix(p), pick = [];
+      for (const [set, v, ok] of [[VS, true, vOk], [HS, false, hOk]]) if (ok) for (const s of set) {
+        const o = off(m, s, v) / c; if (o < 2) pick.push({ a: s.a, b: s.b, v, w: Math.sqrt(s.w * Math.exp(-o * o)) });
+      }
+      if (pick.length < 3) break;
+      const q = fit(pick, p, [1, vOk ? 1 : 0, hOk ? 1 : 0, 0, 0], 25);
+      if (Math.abs(q.pitch) > 55 * RAD || Math.abs(q.yaw) > 55 * RAD || Math.abs(q.roll) > 25 * RAD) break;
+      p = q;
+    }
+    return { p, v: vOk, h: hOk };
+  }
+
+  // Hand-drawn lines: match them exactly. Unknown focal length and a trace of skew absorb what a pure turn cannot.
+  function fromLines(lines, f, knownF) {
+    const V = lines.filter(l => l.v).length, H = lines.length - V, L = lines.map(l => ({ ...l, w: 1 }));
+    const p0 = { roll: 0, pitch: 0, yaw: 0, f, skew: 0, stretch: 1 };
+    const both = V > 1 && H > 1;
+    return fit(L, p0, [1, V > 1 ? 1 : 0, H > 1 ? 1 : 0, both && !knownF ? .05 : 0, V && H ? .02 : 0], 80);
+  }
+
+  // 35mm-equivalent focal length from a JPEG's Exif, or 0.
+  function focal35(buf) {
+    try {
+      const d = new DataView(buf); if (d.getUint16(0) !== 0xFFD8) return 0;
+      for (let o = 2; o < d.byteLength - 10;) {
+        const mk = d.getUint16(o), n = d.getUint16(o + 2);
+        if (mk === 0xFFE1 && d.getUint32(o + 4) === 0x45786966) {
+          const t = o + 10, le = d.getUint16(t) === 0x4949, u2 = i => d.getUint16(i, le), u4 = i => d.getUint32(i, le);
+          const find = (ifd, tag) => { for (let i = 0, c = u2(ifd); i < c; i++) { const e = ifd + 2 + 12 * i; if (u2(e) === tag) return e + 8; } return 0; };
+          const e = find(t + u4(t + 4), 0x8769); if (!e) return 0;
+          const v = find(t + u4(e), 0xA405); return v ? u2(v) : 0;
+        }
+        if (mk >> 8 !== 0xFF || mk === 0xFFDA) return 0;
+        o += 2 + n;
+      }
+    } catch {} return 0;
+  }
+  /* ----- Black and white ----- */
+  // Weights that best keep the photo's colour differences apart in grey (Lu, Xu & Jia, SIGGRAPH Asia 2012 brief):
+  // compare 4096 random pixel pairs and try all 66 mixes in steps of 0.1.
+  function bestMix(px, w, h) {
+    const lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, g = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+    const lab = i => { const [r, G, b] = [px[i], px[i + 1], px[i + 2]].map(lin), x = g((.4124 * r + .3576 * G + .1805 * b) / .9505), y = g(.2126 * r + .7152 * G + .0722 * b), z = g((.0193 * r + .1192 * G + .9505 * b) / 1.089); return [116 * y - 16, 500 * (x - y), 200 * (y - z)]; };
+    let sd = 7; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647, pairs = [];
+    while (pairs.length < 4096) {
+      const i = 4 * (rnd() * w * h | 0), j = 4 * (rnd() * w * h | 0), a = lab(i), b = lab(j);
+      pairs.push([(px[i] - px[j]) / 255, (px[i + 1] - px[j + 1]) / 255, (px[i + 2] - px[j + 2]) / 255, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 100]);
+    }
+    let best = Infinity, W = [.3, .6, .1];
+    for (let r = 0; r <= 10; r++) for (let G = 0; G <= 10 - r; G++) {
+      const c = [r / 10, G / 10, (10 - r - G) / 10]; let e = 0;
+      for (const p of pairs) { const d = Math.abs(c[0] * p[0] + c[1] * p[1] + c[2] * p[2]) - p[3]; e += Math.min(d * d, .09); }
+      if (e < best) { best = e; W = c; }
+    }
+    return W;
+  }
+  function grey(px, n, m) { const g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = (m[0] * px[4 * i] + m[1] * px[4 * i + 1] + m[2] * px[4 * i + 2]) / 255; return g; }
+  // Black and white points, ignoring the most extreme half percent.
+  function levels(g) {
+    const h = new Uint32Array(256); for (const v of g) h[Math.min(255, v * 255 | 0)]++;
+    const cut = g.length * .005; let a = 0, b = 255; for (let t = 0; a < 254 && (t += h[a]) < cut;) a++; for (let t = 0; b > a + 1 && (t += h[b]) < cut;) b--;
+    return b - a < 12 ? [0, 1] : [a / 255, 255 / (b - a)];
+  }
+  function box(s, w, h, r) { // mean over a (2r+1) square, clipped at the borders
+    const t = new Float32Array(s.length), o = new Float32Array(s.length);
+    const run = (a, b, n, m, d, e) => { for (let k = 0; k < m; k++) { const z = k * e; let q = 0, c = 0; for (let i = 0; i < Math.min(r, n); i++) { q += a[z + i * d]; c++; } for (let i = 0; i < n; i++) { if (i + r < n) { q += a[z + (i + r) * d]; c++; } if (i - r > 0) { q -= a[z + (i - r - 1) * d]; c--; } b[z + i * d] = q / c; } } };
+    run(s, t, w, h, 1, w); run(t, o, h, w, w, 1); return o;
+  }
+  // Self-guided filter (He & Sun, "Fast Guided Filter"): base = a*g + b smooths texture but keeps edges, so no halos.
+  function guided(g, w, h, r, eps) {
+    const m = box(g, w, h, r), v = box(g.map(x => x * x), w, h, r), a = v.map((x, i) => { const d = Math.max(0, x - m[i] * m[i]); return d / (d + eps); });
+    const A = box(a, w, h, r), B = box(a.map((x, i) => m[i] * (1 - x)), w, h, r), o = new Float32Array(2 * g.length);
+    for (let i = 0; i < g.length; i++) { o[2 * i] = A[i]; o[2 * i + 1] = B[i]; }
+    return o;
+  }
+  // Ink strength per pixel: a difference of Gaussians as in XDoG, divided by local contrast so dark doors and bright
+  // walls both show lines, then averaged along the edge direction so strokes join up and speckle fades.
+  function ink(g, w, h) {
+    const s = Math.max(w, h) / 1600, n = g.length, soft = (x, r) => box(box(x, w, h, r), w, h, r), fine = s > .8 ? box(g, w, h, 1) : g;
+    const wide = soft(fine, Math.max(1, Math.round(3 * s))), R = Math.max(4, Math.round(28 * s)), m = box(g, w, h, R), v = box(g.map(x => x * x), w, h, R), d = new Float32Array(n);
+    let xx = new Float32Array(n), yy = new Float32Array(n), xy = new Float32Array(n);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, a = fine[i + 1] - fine[i - 1], b = fine[i + w] - fine[i - w];
+      xx[i] = a * a; yy[i] = b * b; xy[i] = a * b; d[i] = (wide[i] - fine[i]) / (Math.sqrt(Math.max(0, v[i] - m[i] * m[i])) + .035);
+    }
+    const q = Math.max(1, Math.round(2 * s)); [xx, yy, xy] = [xx, yy, xy].map(t => soft(t, q));
+    const o = new Float32Array(2 * n), len = Math.max(2, Math.round(7 * s));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, th = Math.atan2(2 * xy[i], xx[i] - yy[i]) / 2, tx = -Math.sin(th), ty = Math.cos(th);
+      const coh = Math.hypot(xx[i] - yy[i], 2 * xy[i]) / (xx[i] + yy[i] + 1e-6); let t = 0, c = 0;
+      for (let k = -len; k <= len; k++) { const X = Math.round(x + k * tx), Y = Math.round(y + k * ty); if (X >= 0 && Y >= 0 && X < w && Y < h) { const e = len + 1 - Math.abs(k); t += e * d[Y * w + X]; c += e; } }
+      o[2 * i] = t / c * (.45 + .55 * coh);
+    }
+    return o;
+  }
+  // Tone boundaries that follow the photo's own light and dark groups (1D k-means on the histogram).
+  function tones(g, n) {
+    const h = new Float64Array(256); for (const v of g) h[Math.max(0, Math.min(255, v * 255 | 0))]++;
+    let c = [], q = 0, k = 0; for (let i = 0; i < 256 && k < n; i++) { q += h[i]; while (k < n && q >= g.length * (k + .5) / n) { c.push(i + k * 1e-3); k++; } }
+    for (let it = 0; it < 30; it++) { const s = c.map(() => 0), t = c.map(() => 0); for (let i = 0; i < 256; i++) { let b = 0; c.forEach((x, j) => { if (Math.abs(x - i) < Math.abs(c[b] - i)) b = j; }); s[b] += h[i] * i; t[b] += h[i]; } c = c.map((x, j) => t[j] ? s[j] / t[j] : x); }
+    return c.slice(1).map((x, j) => (x + c[j]) / 510);
+  }
+  return { turned, bestMix, grey, levels, guided, ink, tones, matrix, apply, invert, outline, frame, fit, segments, auto, fromLines, focal35, RAD };
+})();
+</script>
+
+<script>
+{
+const VERSION = '1.0.0'; // shown in the app; raise it with every release
+const $ = i => document.getElementById(i), R = Core.RAD, MAX = 4096;
+for (const e of document.querySelectorAll('.ver')) e.textContent = 'Version ' + VERSION;
+const stage = $('stage'), view = $('view'), over = $('over');
+const zero = f => ({ roll: 0, pitch: 0, yaw: 0, f, skew: 0, stretch: 1 });
+let src = null, W = 0, H = 0, F = 0, knownF = false, name = 'photo', P = zero(1), hist = [], auto = null;
+let lines = [], sel = -1, drawing = false, original = false, box = null, loading = 0;
+const load = k => { try { return localStorage.getItem('so-' + k); } catch { return null; } };
+const keep = (k, v) => { try { localStorage.setItem('so-' + k, v); } catch {} };
+let crop = load('crop') !== '0', grid = load('grid') === '1';
+
+/* ---------- Drawing the warped photo ---------- */
+const gl = view.getContext('webgl2', { alpha: true, preserveDrawingBuffer: true, antialias: false });
+let U = {}, tex, auxTex, auxKey = '', texMax = MAX;
+function initGL() {
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `#version 300 es
+  out vec2 q; void main(){ q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.; gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0,1); }`));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `#version 300 es
+  precision highp float; in vec2 q; out vec4 o; uniform mat3 inv; uniform vec4 rect; uniform vec2 size; uniform vec4 bg; uniform sampler2D img;
+  uniform sampler2D aux; uniform vec3 mixw; uniform vec2 lev; uniform int fx; uniform float amt, con, bri; uniform float cutv[5]; uniform int cuts;
+  float tone(vec3 c, vec2 u){
+    float g=clamp((dot(mixw,c)-lev.x)*lev.y,0.,1.); vec2 a=texture(aux,u).rg;
+    if(fx==3){ float t=0., k=mix(.42,.02,amt); vec2 X=dFdx(u)/3., Y=dFdy(u)/3.; for(int i=-1;i<2;i++) for(int j=-1;j<2;j++) t+=smoothstep(0.,.3,texture(aux,u+float(i)*X+float(j)*Y).r-k); return 1.-.92*t/9.; }
+    if(fx==1){ float b=a.r*g+a.g; g=mix(b,.12+.8*pow(clamp(b,0.,1.),.62),amt)+(g-b)*(1.+3.5*amt); }
+    if(fx==2) g=a.r*g+a.g;
+    g=(g-.5)*con+.5+bri;
+    if(fx==2){ float t=0., e=max(fwidth(g)*.7,.004); for(int i=0;i<cuts;i++) t+=smoothstep(cutv[i]-e,cutv[i]+e,g); return .06+.94*t/float(cuts); }
+    return clamp(g,0.,1.); }
+  void main(){ vec3 s=inv*vec3(mix(rect.xy,rect.zw,q),1.); vec2 u=s.xy/s.z/size+.5; vec4 c=texture(img,u);
+  o=(s.z<=0.||u.x<0.||u.y<0.||u.x>1.||u.y>1.)?bg:vec4(fx<0?c.rgb:vec3(tone(c.rgb,u)),1.); }`));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  for (const n of ['inv', 'rect', 'size', 'bg', 'aux', 'mixw', 'lev', 'fx', 'amt', 'con', 'bri', 'cutv', 'cuts']) U[n] = gl.getUniformLocation(pr, n);
+  gl.uniform1i(U.aux, 1); auxKey = '';
+  texMax = Math.min(MAX, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+}
+if (gl) initGL();
+function upload() {
+  work = {}; gl.activeTexture(gl.TEXTURE0);
+  if (tex) gl.deleteTexture(tex);
+  tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const an = gl.getExtension('EXT_texture_filter_anisotropic');
+  if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+}
+function paint(m, r, w, h, bg, look = null, small = 0) {
+  setLook(look, small);
+  view.width = w; view.height = h;
+  gl.viewport(0, 0, w, h);
+  gl.uniformMatrix3fv(U.inv, true, Core.invert(m));
+  gl.uniform4fv(U.rect, r); gl.uniform2f(U.size, W, H); gl.uniform4fv(U.bg, bg);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+/* ---------- Black and white ---------- */
+const MIX = [['color', 'Colour'], ['natural', 'Natural', [.299, .587, .114]], ['red', 'Red', [.85, .1, .05]], ['green', 'Green', [.05, .9, .05]], ['blue', 'Blue', [.05, .1, .85]], ['best', 'Separate']];
+const FX = [['photo', 'Photo'], ['detail', 'Details'], ['tones', 'Tones'], ['lines', 'Lines']];
+const HINT = {
+  color: 'Pick a conversion to see the photo without colour.', natural: 'Brightness as your eye sees it.',
+  red: 'Red filter: lightens brick and warm stone, darkens blue sky.', green: 'Green filter: lightens foliage, darkens red brick.',
+  blue: 'Blue filter: darkens warm walls, lightens sky and shade.', best: 'Picks the mix that best keeps different colours apart as greys.',
+  detail: 'Opens up shadows and sharpens carving, joints and mouldings.', tones: 'Groups the photo into a few flat values, for blocking in light and shade.', lines: 'Draws the edges only, in light and dark areas alike.' };
+const COLOR = { mix: 'color', fx: 'photo', amt: { detail: 50, tones: 4, lines: 65 }, con: 0, bri: 0 };
+let look = COLOR, tab = 'fix', work = {};
+// Pixels at working size, kept until the source changes. n = longest side.
+function pixels(n) {
+  if (work[n]) return work[n];
+  const k = Math.min(1, n / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+  return work[n] = { w: c.width, h: c.height, d: x.getImageData(0, 0, c.width, c.height).data };
+}
+const memo = (o, k, f) => o[k] ??= f();
+function setLook(l, small) {
+  if (!l || l.mix === 'color') return gl.uniform1i(U.fx, -1);
+  const fx = FX.findIndex(f => f[0] === l.fx), P0 = pixels(256);
+  const m = l.mix === 'best' ? memo(P0, 'best', () => Core.bestMix(P0.d, P0.w, P0.h)) : MIX.find(q => q[0] === l.mix)[2];
+  const lev = l.mix === 'natural' ? [0, 1] : memo(P0, 'lev' + l.mix, () => Core.levels(Core.grey(P0.d, P0.w * P0.h, m)));
+  gl.uniform1i(U.fx, fx); gl.uniform3fv(U.mixw, m); gl.uniform2fv(U.lev, lev);
+  gl.uniform1f(U.amt, (l.amt[l.fx] ?? 0) / 100); gl.uniform1f(U.con, 2 ** (l.con / 50)); gl.uniform1f(U.bri, l.bri / 200);
+  if (!fx) return;
+  const n = small ? 256 : fx === 3 ? 1600 : 1000, A = pixels(n), key = [n, l.mix, l.fx].join();
+  const a = memo(A, key, () => {
+    if (!small) for (const k in A) if (/,/.test(k)) delete A[k]; // keep one full-size result at a time
+    const g = Core.grey(A.d, A.w * A.h, m).map(v => Math.max(0, Math.min(1, (v - lev[0]) * lev[1]))), L = Math.max(A.w, A.h);
+    if (fx === 3) return { t: Core.ink(g, A.w, A.h) };
+    const t = Core.guided(g, A.w, A.h, Math.max(2, Math.round(L * (fx === 1 ? .016 : .006))), fx === 1 ? .01 : .02);
+    return { t, base: fx === 2 ? g.map((v, i) => t[2 * i] * v + t[2 * i + 1]) : null };
+  });
+  if (fx === 2) { const c = memo(a, 'c' + l.amt.tones, () => Core.tones(a.base, l.amt.tones)); gl.uniform1fv(U.cutv, [...c, 0, 0, 0, 0, 0].slice(0, 5)); gl.uniform1i(U.cuts, c.length); }
+  if (auxKey === key) return;
+  auxKey = key;
+  gl.activeTexture(gl.TEXTURE1); if (auxTex) gl.deleteTexture(auxTex);
+  auxTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, auxTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, A.w, A.h, 0, gl.RG, gl.FLOAT, a.t);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.activeTexture(gl.TEXTURE0);
+}
+// Small previews of every choice, cut from the middle of the corrected photo.
+function thumbs() {
+  if (!src || tab !== 'bw') return;
+  const { m, r } = current(false), d = Math.min(r[2] - r[0], r[3] - r[1]) / 2, x = (r[0] + r[2]) / 2, y = (r[1] + r[3]) / 2, q = [x - d, y - d, x + d, y + d];
+  const put = (id, l) => { paint(m, q, 128, 128, [1, 1, 1, 1], l, 1); const c = $(id).firstChild; c.getContext('2d').drawImage(view, 0, 0); };
+  for (const [k] of MIX) put('m-' + k, { ...COLOR, mix: k });
+  for (const [k] of FX) put('f-' + k, { ...COLOR, mix: look.mix === 'color' ? 'natural' : look.mix, fx: k });
+}
+
+/* ---------- View: zoom is relative to fitting the stage, cx/cy is the picture point (0..1) at its centre ---------- */
+let zoom = { s: 1, cx: .5, cy: .5 };
+const fitView = () => { zoom = { s: 1, cx: .5, cy: .5 }; }, PAD = 12, BAR = 64;
+function current(raw) {
+  const m = Core.matrix(raw ? zero(F) : P);
+  return { m, r: raw ? [-W / 2, -H / 2, W / 2, H / 2] : Core.frame(m, W, H, crop) };
+}
+function render() {
+  if (!src) return;
+  const sw = stage.clientWidth, sh = stage.clientHeight; if (!sw || !sh) return;
+  const { m, r } = current(drawing || original && tab === 'fix'), pw = r[2] - r[0], ph = r[3] - r[1];
+  const k = Math.min((sw - 2 * PAD) / pw, (sh - PAD - BAR) / ph) * zoom.s, w = pw * k, h = ph * k, midY = (sh + PAD - BAR) / 2;
+  // Keep the picture over the stage: centred when it fits, no gaps past its edges when it does not.
+  const place = (size, mid, lo, hi, c) => size <= hi - lo ? (lo + hi - size) / 2 : Math.min(lo, Math.max(hi - size, mid - c * size));
+  const x = place(w, sw / 2, PAD, sw - PAD, zoom.cx), y = place(h, midY, PAD, sh - BAR, zoom.cy);
+  zoom.cx = (sw / 2 - x) / w; zoom.cy = (midY - y) / h;
+  box = { x, y, w, h, k };
+  // Only the visible part is drawn, at screen resolution, so zooming in stays sharp.
+  const d = Math.min(devicePixelRatio || 1, 2), X0 = Math.max(0, x), Y0 = Math.max(0, y), X1 = Math.min(sw, x + w), Y1 = Math.min(sh, y + h);
+  paint(m, [r[0] + (X0 - x) / k, r[1] + (Y0 - y) / k, r[0] + (X1 - x) / k, r[1] + (Y1 - y) / k], Math.max(1, Math.round((X1 - X0) * d)), Math.max(1, Math.round((Y1 - Y0) * d)), [0, 0, 0, 0], drawing || original ? null : look);
+  Object.assign(view.style, { left: X0 + 'px', top: Y0 + 'px', width: X1 - X0 + 'px', height: Y1 - Y0 + 'px' });
+  Object.assign($('grid').style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  const c = Math.min(w, h) / 6; $('grid').style.backgroundSize = `${c}px ${c}px`;
+  $('grid').hidden = !grid || drawing || original;
+  drawLines(); sync();
+}
+function zoomAt(f, px = stage.clientWidth / 2, py = (stage.clientHeight + PAD - BAR) / 2) {
+  if (!box) return;
+  const s = Math.max(1, Math.min(16, zoom.s * f)), g = s / zoom.s, midX = stage.clientWidth / 2, midY = (stage.clientHeight + PAD - BAR) / 2;
+  // The picture point under (px,py) stays there.
+  const u = (px - box.x) / box.w, v = (py - box.y) / box.h;
+  zoom = { s, cx: u + (midX - px) / (box.w * g), cy: v + (midY - py) / (box.h * g) };
+  render();
+}
+function pan(dx, dy) { zoom.cx -= dx / box.w; zoom.cy -= dy / box.h; render(); }
+let raf = 0; const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
+
+/* ---------- Controls ---------- */
+const slid = [['fxamt', '', 0, 100], ['con', 'Contrast', -50, 50], ['bri', 'Brightness', -50, 50]];
+const sliders = [
+  ['pitch', 'Vertical', -45, 45, .1, 'auto'], ['yaw', 'Horizontal', -45, 45, .1, 'auto'], ['roll', 'Tilt', -20, 20, .1, 'auto'], ['stretch', 'Height', 60, 150, 1, '']];
+$('sliders').innerHTML = sliders.map(([k, l, a, b, s, au]) => `<div class="s"><label for="r-${k}">${l}</label><input type="range" id="r-${k}" min="${a}" max="${b}" step="${s}"><output id="o-${k}" for="r-${k}"></output><button id="b-${k}" aria-label="${au ? 'Auto ' + l.toLowerCase() : 'Reset height'}">${au ? 'Auto' : 'Reset'}</button></div>`).join('');
+$('bws').innerHTML = slid.map(([k, l, a, b]) => `<div class="s" id="w-${k}"><label for="r-${k}" id="l-${k}">${l}</label><input type="range" id="r-${k}" min="${a}" max="${b}"><output id="o-${k}" for="r-${k}"></output></div>`).join('');
+for (const [id, set, p] of [['mix', MIX, 'm'], ['fx', FX, 'f']]) $(id).innerHTML = set.map(([k, l]) => `<button id="${p}-${k}"><canvas width="128" height="128" aria-hidden="true"></canvas>${l}</button>`).join('');
+const show = k => k === 'stretch' ? P[k] * 100 : P[k] / R;
+function sync() {
+  for (const [k] of sliders) { const v = show(k); $('r-' + k).value = v; $('o-' + k).textContent = k === 'stretch' ? Math.round(v) + '%' : (Math.abs(v) < .05 ? '0' : v.toFixed(1)) + '°'; }
+  const bw = tab === 'bw', on = look.mix !== 'color', fx = look.fx;
+  for (const t of ['fix', 'bw']) { $('t-' + t).setAttribute('aria-selected', tab === t); $(t).hidden = tab !== t; }
+  for (const [k] of MIX) $('m-' + k).setAttribute('aria-pressed', look.mix === k);
+  for (const [k] of FX) $('f-' + k).setAttribute('aria-pressed', on && fx === k);
+  $('bhint').textContent = !on ? HINT.color : fx === 'photo' ? HINT[look.mix] : HINT[fx];
+  $('w-fxamt').hidden = !on || fx === 'photo'; $('w-con').hidden = $('w-bri').hidden = !on || fx === 'lines';
+  if (on && fx !== 'photo') { const a = $('r-fxamt'), t = fx === 'tones'; a.min = t ? 2 : 0; a.max = t ? 6 : 100; a.value = look.amt[fx]; $('o-fxamt').textContent = look.amt[fx]; $('l-fxamt').textContent = t ? 'Tones' : fx === 'lines' ? 'Lines' : 'Strength'; }
+  for (const k of ['con', 'bri']) { $('r-' + k).value = look[k]; $('o-' + k).textContent = look[k]; }
+  $('zfit').textContent = zoom.s > 1.005 ? Math.round(zoom.s * 100) + '%' : 'Fit'; $('zout').disabled = zoom.s <= 1; $('zin').disabled = zoom.s >= 16;
+  stage.classList.toggle('zoomed', zoom.s > 1); stage.classList.toggle('on', !!src);
+  $('undo').disabled = !(drawing ? lines.length : hist.length);
+  $('draw').setAttribute('aria-pressed', drawing); $('crop').setAttribute('aria-pressed', crop); $('gridb').setAttribute('aria-pressed', grid);
+  $('sliders').hidden = $('gridb').hidden = drawing; $('crop').hidden = drawing || bw; $('lines').hidden = !drawing;
+  document.body.classList.toggle('draw', drawing);
+  $('flip').disabled = $('del').disabled = sel < 0; $('apply').disabled = !lines.length;
+  $('lhint').textContent = lines.length < 2 ? 'Drag along edges that should be upright or level. Two of each gives a full front-on view. Zoom in for accuracy.' : 'Drag an end to adjust it. Add more lines, or straighten.';
+}
+let turns = 0;
+const push = () => { hist.push({ P, look, turns }); if (hist.length > 60) hist.shift(); };
+function set(p) { push(); P = p; later(); }
+let tm; function say(t) { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(tm); tm = setTimeout(() => $('msg').hidden = true, 4500); }
+
+for (const [k, , , , , au] of sliders) {
+  const r = $('r-' + k); let live = false;
+  r.oninput = () => { if (!live) { push(); live = true; } P = { ...P, [k]: k === 'stretch' ? r.value / 100 : r.value * R }; later(); };
+  r.onchange = () => live = false;
+  $('b-' + k).onclick = () => {
+    if (!au) return set({ ...P, stretch: 1 });
+    const a = detect(), ok = k === 'pitch' ? a.v : k === 'yaw' ? a.h : a.v || a.h;
+    if (!ok) return say('No clear edges found for this. Try the slider or Draw lines.');
+    set({ ...P, [k]: a.p[k] });
+  };
+}
+function detect() {
+  if (auto) return auto;
+  const s = Math.min(1, 1100 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.round(W * s); c.height = Math.round(H * s);
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+  const segs = Core.segments(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+  auto = Core.auto(segs, c.width, c.height, F * s, knownF); auto.p.f = F; auto.n = segs.length;
+  return auto;
+}
+function doAuto() {
+  if (drawing) fitView();
+  drawing = false;
+  const a = detect();
+  if (!a.v && !a.h) { say('Auto found no clear building edges. Try Draw lines.'); return later(); }
+  const steep = Math.abs(a.p.yaw) > 35 * R; // a side wall: turning it front-on would smear the rest
+  set({ ...a.p, yaw: steep ? 0 : a.p.yaw });
+  if (steep) say('Wall is at a steep angle, so only verticals were fixed. Use Auto beside Horizontal to turn it front-on.');
+  else if (!a.h) say('Verticals fixed. No clear level edges found.');
+  else if (!a.v) say('Level edges fixed. No clear verticals found.');
+}
+$('auto').onclick = doAuto;
+$('reset').onclick = () => { if (drawing) { lines = []; sel = -1; later(); } else if (tab === 'bw') setLookTo(COLOR); else set(zero(F)); };
+$('undo').onclick = () => { if (drawing) { lines.pop(); sel = -1; } else if (hist.length) {
+  const h = hist.pop(); if (h.turns !== turns) turnSource(h.turns - turns + 4);
+  ({ P, look } = h); thumbs();
+} later(); };
+function setLookTo(l, quiet) { if (!quiet) push(); look = l; if (!quiet) thumbs(); later(); }
+for (const [k] of MIX) $('m-' + k).onclick = () => setLookTo({ ...look, mix: k, fx: k === 'color' ? 'photo' : look.fx });
+for (const [k] of FX) $('f-' + k).onclick = () => setLookTo({ ...look, fx: k, mix: look.mix === 'color' ? 'natural' : look.mix });
+for (const [k] of slid) {
+  const r = $('r-' + k); let live = false;
+  r.oninput = () => { if (!live) { push(); live = true; } const v = +r.value; setLookTo(k === 'fxamt' ? { ...look, amt: { ...look.amt, [look.fx]: v } } : { ...look, [k]: v }, true); };
+  r.onchange = () => live = false;
+}
+function pickTab(t) { if (drawing) { drawing = false; sel = -1; fitView(); } tab = t; thumbs(); render(); $('panel').scrollTop = 0; }
+for (const t of ['fix', 'bw']) { $('t-' + t).onclick = () => pickTab(t); $('t-' + t).onkeydown = e => { if (/Arrow(Left|Right)/.test(e.key)) { const o = t === 'bw' ? 'fix' : 'bw'; pickTab(o); $('t-' + o).focus(); } }; }
+
+/* ---------- Rotate 90 degrees ---------- */
+function turnSource(n) { // clockwise quarter turns of the photo itself, with the guide lines
+  n %= 4; if (!n) return;
+  const c = document.createElement('canvas'), odd = n % 2; c.width = odd ? H : W; c.height = odd ? W : H;
+  const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(n * Math.PI / 2); x.drawImage(src, -W / 2, -H / 2);
+  src.close?.(); src = c; W = c.width; H = c.height; turns = (turns + n) % 4; auto = null;
+  for (let i = 0; i < n; i++) for (const l of lines) { l.a = [-l.a[1], l.a[0]]; l.b = [-l.b[1], l.b[0]]; l.v = !l.v; }
+  upload(); fitView();
+}
+$('turn').onclick = () => { push(); turnSource(1); P = Core.turned(P); thumbs(); render(); };
+$('crop').onclick = () => { crop = !crop; keep('crop', +crop); later(); };
+$('gridb').onclick = () => { grid = !grid; keep('grid', +grid); later(); };
+const cmp = $('cmp'), hold = v => () => { if (original !== v) { original = v; later(); } };
+cmp.onpointerdown = hold(true); cmp.onpointerup = cmp.onpointerleave = cmp.onpointercancel = cmp.onblur = hold(false);
+cmp.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') hold(true)(); }; cmp.onkeyup = hold(false); cmp.oncontextmenu = e => e.preventDefault();
+
+/* ---------- Guide lines, drawn on the original photo ---------- */
+$('draw').onclick = () => { drawing = !drawing; fitView(); sel = -1; later(); };
+$('flip').onclick = () => { lines[sel].v = !lines[sel].v; lines[sel].set = true; later(); };
+$('del').onclick = () => { lines.splice(sel, 1); sel = -1; later(); };
+$('apply').onclick = () => {
+  drawing = false; fitView(); set({ ...Core.fromLines(lines, F, knownF), stretch: P.stretch });
+};
+const toPx = e => { const b = stage.getBoundingClientRect(); return [(e.clientX - b.left - box.x) / box.k - W / 2, (e.clientY - b.top - box.y) / box.k - H / 2].map((v, i) => { const m = (i ? H : W) / 2; return Math.max(-m, Math.min(m, v)); }); };
+const toS = p => [(p[0] + W / 2) * box.k + box.x, (p[1] + H / 2) * box.k + box.y];
+function drawLines() {
+  if (!drawing) return over.innerHTML = '';
+  over.innerHTML = lines.map((l, i) => {
+    const a = toS(l.a), b = toS(l.b), c = l.v ? 'var(--v)' : 'var(--h)', on = i === sel, s = `x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"`;
+    return `<line ${s} stroke="#fff" stroke-width="${on ? 7 : 5}" stroke-linecap="round"/><line ${s} stroke="${c}" stroke-width="${on ? 4 : 2.5}"/>` + [a, b].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${on ? 8 : 6}" fill="#fff8" stroke="${c}" stroke-width="2.5"/>`).join('');
+  }).join('');
+}
+let grab = null;
+function startLine(e) {
+  const p = toPx(e), q = toS(p), reach = e.pointerType === 'touch' ? 26 : 14; let best = reach, hit = null;
+  lines.forEach((l, i) => ['a', 'b'].forEach(k => { const s = toS(l[k]), d = Math.hypot(s[0] - q[0], s[1] - q[1]); if (d < best) { best = d; hit = { i, k }; } }));
+  if (hit) { sel = hit.i; const o = lines[sel][hit.k]; grab = { ...hit, id: e.pointerId, was: o, dx: o[0] - p[0], dy: o[1] - p[1] }; }
+  else {
+    grab = { i: lines.length, k: 'b', id: e.pointerId, dx: 0, dy: 0, fresh: true, from: q };
+    lines.push({ a: p, b: [...p], v: true }); sel = grab.i;
+  }
+  loupe(lines[sel][grab.k]); later();
+}
+function moveLine(e) {
+  const p = toPx(e), l = lines[grab.i]; l[grab.k] = [p[0] + grab.dx, p[1] + grab.dy];
+  if (!l.set) l.v = Math.abs(l.a[0] - l.b[0]) < Math.abs(l.a[1] - l.b[1]);
+  loupe(l[grab.k]); later();
+}
+function endLine() {
+  const l = lines[grab.i];
+  if (Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) * box.k < 20) { // a tap: select the nearest line instead
+    lines.splice(grab.i, 1); sel = -1;
+    if (grab.fresh) { let d = 24; lines.forEach((m, i) => { const a = toS(m.a), b = toS(m.b), q = grab.from, vx = b[0] - a[0], vy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / (vx * vx + vy * vy))), n = Math.hypot(a[0] + t * vx - q[0], a[1] + t * vy - q[1]); if (n < d) { d = n; sel = i; } }); }
+  }
+  grab = null; $('loupe').hidden = true; later();
+}
+function dropLine() { // a second finger arrived: this was a pinch, not a line
+  if (grab.fresh) { lines.splice(grab.i, 1); sel = -1; } else lines[grab.i][grab.k] = grab.was;
+  grab = null; $('loupe').hidden = true;
+}
+
+/* ---------- Pointers: one draws or pans, two pinch ---------- */
+const pts = new Map(); let space = false, panning = false;
+const at = e => { const b = stage.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+stage.addEventListener('pointerdown', e => {
+  if (!src || e.target.closest('#bar') || pts.size > 1 || e.button === 2) return;
+  e.preventDefault(); stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, at(e));
+  if (pts.size === 2) { if (grab) dropLine(); panning = true; }
+  else if (drawing && !space && e.button !== 1) startLine(e);
+  else panning = true;
+  stage.classList.toggle('pan', panning && zoom.s > 1);
+});
+stage.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  const was = [...pts.values()], q = at(e), old = pts.get(e.pointerId); pts.set(e.pointerId, q);
+  if (grab) return moveLine(e);
+  if (!panning) return;
+  if (pts.size === 1) return pan(q[0] - old[0], q[1] - old[1]);
+  const now = [...pts.values()], len = p => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) || 1, mid = p => [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2], a = mid(was), b = mid(now);
+  pan(b[0] - a[0], b[1] - a[1]); zoomAt(len(now) / len(was), ...b);
+});
+for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, e => {
+  if (!pts.delete(e.pointerId)) return;
+  if (grab) endLine();
+  if (!pts.size) { panning = false; stage.classList.remove('pan'); }
+});
+stage.addEventListener('wheel', e => { if (!src) return; e.preventDefault(); zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 16 : 1))) * (e.ctrlKey ? .01 : .004)), ...at(e)); }, { passive: false });
+stage.addEventListener('dblclick', e => { if (!src || drawing || e.target.closest('#bar')) return; if (zoom.s > 1) { fitView(); render(); } else zoomAt(3, ...at(e)); });
+$('zin').onclick = () => zoomAt(1.5); $('zout').onclick = () => zoomAt(1 / 1.5); $('zfit').onclick = () => { fitView(); render(); };
+addEventListener('keydown', e => {
+  if (!src || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '+' || e.key === '=') zoomAt(1.5); else if (e.key === '-') zoomAt(1 / 1.5); else if (e.key === '0') { fitView(); render(); }
+  else if (e.key === ' ' && e.target === document.body) { space = true; e.preventDefault(); }
+});
+addEventListener('keyup', e => { if (e.key === ' ') space = false; });
+function loupe(p) {
+  const c = $('loupe'), x = c.getContext('2d'), s = toS(p), z = 264 / (90 / box.k), n = 264 / z;
+  c.hidden = false; x.fillStyle = '#222'; x.fillRect(0, 0, 264, 264);
+  x.drawImage(src, p[0] + W / 2 - n / 2, p[1] + H / 2 - n / 2, n, n, 0, 0, 264, 264);
+  for (const [col, w] of [['#fff', 5], ['#17181b', 2]]) { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.moveTo(132, 96); x.lineTo(132, 168); x.moveTo(96, 132); x.lineTo(168, 132); x.stroke(); }
+  c.style.left = Math.max(4, Math.min(stage.clientWidth - 136, s[0] - 66)) + 'px';
+  c.style.top = (s[1] > 170 ? s[1] - 160 : s[1] + 40) + 'px';
+}
+
+/* ---------- Opening and saving ---------- */
+async function open(file) {
+  if (!file) return;
+  if (!gl) return say('This browser has WebGL turned off, which this page needs.');
+  const id = ++loading; say('Opening photo');
+  try {
+    const fl = Core.focal35(await file.slice(0, 262144).arrayBuffer());
+    let b = await createImageBitmap(file);
+    if (id !== loading) return;
+    const s = Math.min(1, texMax / Math.max(b.width, b.height));
+    if (s < 1) { const c = document.createElement('canvas'); c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, c.width, c.height); b.close(); b = c; }
+    src = b; W = b.width; H = b.height;
+    // Phones' main lens is about 26mm-equivalent; assume that when the file does not say.
+    knownF = fl > 8 && fl < 400; F = Math.hypot(W, H) * (knownF ? fl : 26) / 43.27;
+    name = (file.name || 'photo').replace(/\.[^.]+$/, ''); P = zero(F); hist = []; lines = []; sel = -1; auto = null; drawing = false; turns = 0; fitView();
+    $('empty').hidden = true; view.hidden = $('panel').hidden = $('bar').hidden = false; $('msg').hidden = true;
+    upload(); render();
+    doAuto(); thumbs();
+  } catch (e) {
+    if (id === loading) say(/hei[cf]/i.test(file.type + file.name) ? 'This browser cannot read HEIC photos. Save it as JPEG, or use Safari.' : 'Could not open that file as a photo.');
+  }
+}
+$('open1').onclick = $('open2').onclick = () => $('file').click();
+$('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/') || /hei[cf]$/i.test(f.name)); f ? open(f) : say('Drop an image file, not a link.'); });
+const isImg = f => f && f.type.startsWith('image/');
+addEventListener('paste', e => {
+  e.preventDefault();
+  const d = e.clipboardData, f = [...d.files].find(isImg) || [...d.items].filter(i => i.kind === 'file').map(i => i.getAsFile()).find(isImg);
+  f ? open(f) : say('There is no photo on the clipboard. Copy the image itself, not its link.');
+});
+// A click reads the clipboard where the browser allows it. Elsewhere the box takes a normal paste: Ctrl/Cmd+V, or press and hold on a phone.
+const touch = matchMedia('(pointer:coarse)').matches, how = touch ? 'Press and hold Paste photo, then tap Paste.' : `Press ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+V to paste.`;
+for (const b of [$('paste1'), $('paste2')]) {
+  b.addEventListener('beforeinput', e => e.preventDefault());
+  b.addEventListener('input', () => b.textContent = '');
+  b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } };
+  b.onclick = async () => {
+    try {
+      for (const it of await navigator.clipboard.read()) { const t = it.types.find(t => t.startsWith('image/')); if (t) return open(await it.getType(t)); }
+      say('There is no photo on the clipboard. Copy the image itself, not its link.');
+    } catch { say(how); }
+  };
+}
+
+const hosted = window.claude?.use ? window.claude.use('downloads').catch(() => null) : null;
+$('save').onclick = async () => {
+  const { m, r } = current(false), a = (r[2] - r[0]) / (r[3] - r[1]);
+  let h = Math.sqrt(Math.min(W * H, 16e6) / a), w = h * a; const k = Math.min(1, texMax / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  paint(m, r, w, h, [1, 1, 1, 1], look); c.getContext('2d').drawImage(view, 0, 0, w, h); render();
+  const blob = await new Promise(f => c.toBlob(f, 'image/jpeg', .93)), filename = name + (look.mix === 'color' ? '-straight.jpg' : '-straight-bw.jpg');
+  if (!blob) return say('Could not create the image.');
+  if (hosted) {
+    const d = await hosted; if (!d) return say('Saving is not available in this view.');
+    try { await d.save({ filename, data: blob }); } catch { say('Not saved.'); }
+    return;
+  }
+  const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = filename; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 6e4);
+};
+view.addEventListener('webglcontextlost', e => e.preventDefault());
+view.addEventListener('webglcontextrestored', () => { tex = null; initGL(); if (src) { upload(); thumbs(); render(); } });
+const ro = new ResizeObserver(later); ro.observe(stage);
+sync();
+window.app = { get state() { return { P, F, W, H, auto, lines, box, zoom, look, turns, hist }; }, detect, open };
+}
+</script>
+</body>
+</html>
